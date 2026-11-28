@@ -1,0 +1,15 @@
+{
+  "tapo": {
+    "user": "<TP-Link-Konto>",
+    "password": "<Passwort>",
+    "ip": "<PLUG_IP>"
+  },
+  "db": {
+    "host": "localhost",
+    "name": "<DB-Name>",
+    "user": "<DB-User>",
+    "password": "<DB-Passwort>"
+  },
+  "notify_cmd": "<Pfad zu fleet-notify, leer = keine Meldungen>",
+  "log_file": "<Pfad der Logdatei>"
+}

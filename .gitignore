@@ -1,0 +1,3 @@
+# echte Konfiguration mit Zugangsdaten gehört nach /etc/traenke/, nie ins Repo
+config.json
+__pycache__/

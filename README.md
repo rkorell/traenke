@@ -1,0 +1,71 @@
+# Vogeltränke
+
+Steuerung für die Heizung einer Vogeltränke. Eine Tapo-P110-Steckdose schaltet die
+Heizung nach der Außentemperatur. Eine kleine Web-App zeigt den Stand und den
+Stromverbrauch und erlaubt das Schalten von Hand.
+
+## Aufbau
+
+| Teil | Datei | Aufgabe |
+|---|---|---|
+| Watchdog | `watchdog/traenke_watchdog.py` | läuft per Cron alle 5 Minuten, entscheidet und schaltet die Dose |
+| App | `index.html`, `api.php` | Status, Bedienung, Verbrauch, Einstellungen |
+| Datenbank | `sql/schema.sql` | Tabellen `traenke_*` |
+| Konfiguration | `config.example.json` | Vorlage für `/etc/traenke/config.json` |
+
+Die App spricht nie mit der Steckdose. Sie schreibt Betrieb und Einstellungen in die
+Datenbank; der Watchdog führt sie beim nächsten Lauf aus und schreibt den Stand
+zurück. Die Datenbank ist damit die einzige Quelle für beide Seiten.
+
+Die Tabellen liegen in der Datenbank einer Wetter-Pipeline neben deren Tabelle
+`weather_readings` (Spalten `timestamp`, `temp_c`). Aus ihr liest der Watchdog die
+Außentemperatur.
+
+## Regeln
+
+- **Automatik:** Mittel der Außentemperatur über die letzte Stunde. Unter der
+  Einschalttemperatur (Vorgabe 1 °C) geht die Heizung an, über der
+  Ausschalttemperatur (Vorgabe 3 °C) aus, dazwischen bleibt sie, wie sie ist.
+  Der Abstand beträgt mindestens 1 K.
+- **Keine Temperatur:** Der Zustand bleibt. Fehlende Messwerte schalten die
+  Heizung nie ab.
+- **Handbetrieb An/Aus:** gilt bis zum täglichen Reset (Vorgabe 22:00) oder bis zum
+  wöchentlichen Reset (Vorgabe Sonntag zur selben Uhrzeit), danach wieder Automatik.
+- **Schalten an der App vorbei** (Tapo-App, Taste an der Dose): gilt als Handbetrieb
+  bis zum nächsten täglichen Reset.
+- **Meldungen:** Fehlt die Temperatur länger als 30 Minuten oder ist die Dose in zwei
+  Läufen nacheinander nicht erreichbar, ruft der Watchdog ein Meldeprogramm auf
+  (`notify_cmd`, Aufruf `<cmd> BLOCKED|INFO "<text>"`), einmal beim Eintritt und
+  einmal bei der Behebung.
+
+## Verbrauch
+
+Die P110 misst Leistung und Tagesverbrauch selbst. Der Watchdog schreibt je Tag eine
+Zeile nach `traenke_verbrauch_tag`. Daraus rechnet die App:
+
+- Heute, Woche (ab Montag), Monat
+- Heizperiode: Heizjahr vom 1.7. bis 30.6., angezeigt vom ersten bis zum letzten Tag
+  mit Verbrauch
+- Stromzähler: Summe über alles
+
+## Installation
+
+Voraussetzungen: Python ≥ 3.11 mit `tapo` und `psycopg2`, PHP 8 mit `pdo_pgsql`,
+PostgreSQL, Apache.
+
+1. Tabellen anlegen: die Statements aus `sql/schema.sql` einzeln in `psql` ausführen.
+2. Konfiguration: `config.example.json` nach `/etc/traenke/config.json` kopieren und
+   ausfüllen. Lesbar für den Benutzer des Watchdogs und für den Webserver, für alle
+   anderen nicht (`640`, Gruppe des Webservers).
+3. Cron für den Benutzer des Watchdogs:
+
+   ```
+   */5 * * * * /usr/bin/flock -n <logverzeichnis>/watchdog.lock /usr/bin/python3 <pfad>/watchdog/traenke_watchdog.py
+   ```
+
+4. App: Verzeichnis im DocumentRoot ausliefern. Sie ist für das Heimnetz gedacht und
+   hat keine Anmeldung.
+
+## Lizenz
+
+© Dr. Ralf Korell
