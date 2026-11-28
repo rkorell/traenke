@@ -2,6 +2,7 @@
 # traenke_watchdog.py — Temperatur-Watchdog für die Vogeltränkenheizung (Tapo P110)
 # Modified: [2026-11-28 12:30] - Erstfassung: Weather-API, 60-min-Mittel, Hysterese, Halten bei Datenausfall, fleet-notify
 # Modified: [2026-11-28 15:20] - Umbau auf DB: Mittel aus weather_readings, Modus/Einstellung/Status/Ereignis/Verbrauch in traenke_*-Tabellen, Konfiguration aus /etc/traenke/config.json
+# Modified: [2026-11-28 16:20] - Meldeschwellen nodata_notify_min und plug_fail_notify_runs aus config.json, Vorgaben 30 min / 2 Läufe
 #
 # Aufruf (Cron, alle 5 min):  python3 traenke_watchdog.py
 #
@@ -28,6 +29,7 @@ CONFIG_FILE = "/etc/traenke/config.json"
 
 WINDOW_MIN = 60             # Mittelungsfenster
 MAX_DATA_AGE_S = 600        # jüngster gültiger Wert darf höchstens so alt sein
+# Meldeschwellen: Vorgaben, überschreibbar in config.json (nodata_notify_min, plug_fail_notify_runs)
 NODATA_NOTIFY_MIN = 30      # Meldung, wenn so lange keine gültige Temperatur kam
 PLUG_FAIL_NOTIFY_RUNS = 2   # Meldung nach so vielen Fehlläufen der Dose in Folge
 PLUG_TIMEOUT_S = 20
@@ -135,7 +137,7 @@ def main() -> None:
         if nodata_seit is None:
             nodata_seit = now
             log.warning(f"Keine gültige Temperatur: {reason}")
-        if not nodata_gemeldet and now - nodata_seit >= timedelta(minutes=NODATA_NOTIFY_MIN):
+        if not nodata_gemeldet and now - nodata_seit >= timedelta(minutes=cfg.get("nodata_notify_min", NODATA_NOTIFY_MIN)):
             text = f"Keine gültige Temperatur seit {fmt_min(now - nodata_seit)} ({reason}). Automatik hält {onoff(soll_an)}."
             notify(cfg, "BLOCKED", text)
             add_event(cur, "fehler", text=text)
@@ -206,7 +208,7 @@ def main() -> None:
         fehlversuche += 1
         if fehler_seit is None:
             fehler_seit = now
-        if not dose_gemeldet and fehlversuche >= PLUG_FAIL_NOTIFY_RUNS:
+        if not dose_gemeldet and fehlversuche >= cfg.get("plug_fail_notify_runs", PLUG_FAIL_NOTIFY_RUNS):
             text = f"Steckdose nicht erreichbar / Schalten fehlgeschlagen ({err})."
             notify(cfg, "BLOCKED", text)
             add_event(cur, "fehler", text=text)

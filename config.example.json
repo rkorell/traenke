@@ -11,5 +11,7 @@
     "password": "<DB-Passwort>"
   },
   "notify_cmd": "<Pfad zu fleet-notify, leer = keine Meldungen>",
+  "nodata_notify_min": 30,
+  "plug_fail_notify_runs": 2,
   "log_file": "<Pfad der Logdatei>"
 }

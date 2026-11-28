@@ -33,10 +33,11 @@ Außentemperatur.
   wöchentlichen Reset (Vorgabe Sonntag zur selben Uhrzeit), danach wieder Automatik.
 - **Schalten an der App vorbei** (Tapo-App, Taste an der Dose): gilt als Handbetrieb
   bis zum nächsten täglichen Reset.
-- **Meldungen:** Fehlt die Temperatur länger als 30 Minuten oder ist die Dose in zwei
-  Läufen nacheinander nicht erreichbar, ruft der Watchdog ein Meldeprogramm auf
-  (`notify_cmd`, Aufruf `<cmd> BLOCKED|INFO "<text>"`), einmal beim Eintritt und
-  einmal bei der Behebung.
+- **Meldungen:** Fehlt die Temperatur länger als `nodata_notify_min` Minuten (Vorgabe 30)
+  oder ist die Dose in `plug_fail_notify_runs` Läufen nacheinander nicht erreichbar
+  (Vorgabe 2), ruft der Watchdog ein Meldeprogramm auf (`notify_cmd`, Aufruf
+  `<cmd> BLOCKED|INFO "<text>"`), einmal beim Eintritt und einmal bei der Behebung.
+  Beide Schwellen stehen in der Konfiguration; fehlen sie, gelten die Vorgaben.
 
 ## Verbrauch
 
