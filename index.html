@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- index.html — Vogeltränke: Status, Bedienung, Verbrauch und Einstellungen der Tränkenheizung (Daten über api.php) -->
 <!-- Modified: [2026-11-28 15:40] - Erstfassung aus dem Mockup: Statuskarte, Automatik/An/Aus, Verbrauch, Stromzähler, Einstellungen -->
+<!-- Modified: [2026-11-29 08:40] - Stromzähler in Wh (7 Rollen) mit Weiterzählen nach Leistung, Kostenzähler Monat in Tausendstel Euro -->
+<!-- Modified: [2026-11-29 11:50] - Zähler mit mehr Nachkommastellen (Wh 6+2, Euro 3+5), letzte Rolle dreht stetig -->
+<!-- Modified: [2026-11-29 12:10] - Alle Rollen als Zählwerk mit Übertrag: eine Rolle dreht mit, während die rechte von 9 auf 0 geht -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -147,11 +150,14 @@ details.panel summary { cursor: pointer; font-weight: 600; color: var(--text-pri
 .meter-top { display: flex; justify-content: space-between; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: #8d94a0; }
 .counter { display: flex; justify-content: center; align-items: stretch; gap: 3px; margin: 12px 0 10px; }
 .counter span {
-  width: 26px; height: 38px; display: grid; place-items: center; border-radius: 4px;
+  width: 22px; height: 34px; display: grid; place-items: center; border-radius: 4px; overflow: hidden;
   background: linear-gradient(180deg, #0b0b0c, #222 50%, #0b0b0c); color: #f2f2f2;
-  font: 600 1.35rem/1 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font: 600 1.2rem/1 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   box-shadow: inset 0 2px 4px rgba(0,0,0,.8);
 }
+/* Rolle: Ziffernstreifen 0-9-0, stetig verschoben */
+.counter span.roll { display: block; }
+.counter span.roll em { display: block; font-style: normal; line-height: 34px; text-align: center; will-change: transform; }
 .counter span.dec { background: linear-gradient(180deg, #5a0d0d, #9b1c1c 50%, #5a0d0d); }
 .counter b { align-self: end; font-size: 1.5rem; line-height: 1; color: #f2f2f2; margin: 0 1px; }
 .counter i { align-self: end; font-style: normal; font-size: .9rem; margin-left: 6px; color: #8d94a0; }
@@ -165,6 +171,8 @@ details.panel summary { cursor: pointer; font-weight: 600; color: var(--text-pri
 @keyframes disc { to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .is-running .disc { animation: none; } }
 .meter-foot { display: flex; justify-content: space-between; font-size: .72rem; color: #8d94a0; margin-top: 10px; }
+.meter-cost { margin-top: 14px; padding-top: 12px; border-top: 1px solid #3a3f48; }
+.meter-cost .counter { margin-bottom: 0; }
 
 /* Einstellungen */
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
@@ -258,6 +266,10 @@ footer { text-align: center; color: var(--text-dim); font-size: .8rem; margin-to
       <div class="counter" id="counter" aria-hidden="true"></div>
       <div class="disc-window" aria-hidden="true"><div class="disc"></div></div>
       <div class="meter-foot"><span>Leistung</span><span id="meterPower">–</span></div>
+      <div class="meter-cost" id="meterCost">
+        <div class="meter-top"><span id="costLabel">Kosten</span><span id="costPrice"></span></div>
+        <div class="counter" id="costCounter" aria-hidden="true"></div>
+      </div>
     </div>
   </details>
 
@@ -409,11 +421,18 @@ footer { text-align: center; color: var(--text-dim); font-size: .8rem; margin-to
     }
     $("vHeizZeit").textContent = heiz;
 
-    // Stromzähler: fünf Vorkomma- und eine Nachkommastelle
-    const digits = v.gesamt_kwh.toFixed(1).replace(".", "").padStart(6, "0").slice(-6);
-    $("counter").innerHTML = digits.slice(0, 5).split("").map(d => "<span>" + d + "</span>").join("")
-      + '<b>,</b><span class="dec">' + digits[5] + "</span><i>kWh</i>";
-    $("meter").setAttribute("aria-label", "Zählerstand " + fmt(v.gesamt_kwh) + " Kilowattstunden");
+    // Zähler: Basis aus dem letzten Watchdog-Lauf, dazwischen zählt frame() mit der Leistung weiter
+    const monthKey = z.jetzt.slice(0, 7);
+    if (meter.month !== monthKey) { meter.month = monthKey; meter.shownMonth = 0; }
+    meter.totalWh = v.gesamt_wh;
+    meter.monthWh = v.monat_wh;
+    meter.watt = s.leistung_w ?? 0;
+    meter.at = s.aktualisiert_um ? Date.parse(s.aktualisiert_um) : Date.now();
+    meter.price = v.preis_ct_kwh;
+    $("meterCost").style.display = meter.price === null ? "none" : "";
+    $("costLabel").textContent = "Kosten " + new Date(z.jetzt).toLocaleString("de-DE", { month: "long" });
+    if (meter.price !== null) $("costPrice").textContent = fmt(meter.price, 0) + " ct/kWh";
+    $("meter").setAttribute("aria-label", "Zählerstand " + v.gesamt_wh + " Wattstunden");
 
     document.querySelectorAll("#modeGroup button").forEach(b => {
       const sel = b.dataset.mode === m.modus;
@@ -430,6 +449,48 @@ footer { text-align: center; color: var(--text-dim); font-size: .8rem; margin-to
     // Regler beim ersten Laden immer füllen, danach nur, solange kein Entwurf offen ist
     if (!settingsLoaded || !isDirty()) { loadSettings(); settingsLoaded = true; }
   }
+
+  // --- Strom- und Kostenzähler ---
+  // Zwischen zwei Watchdog-Läufen wird mit der gemessenen Leistung weitergezählt, höchstens
+  // MAX_EXTRA_S lang. Die Anzeige läuft nie rückwärts; ein neuer Monat setzt den Kostenzähler zurück.
+  const MAX_EXTRA_S = 360, DIGIT_H = 34;
+  const meter = { totalWh: 0, monthWh: 0, watt: 0, at: 0, price: null, month: "", shownTotal: 0, shownMonth: 0 };
+
+  // Zählwerk mit ints Vorkomma- und decs Nachkommarollen; jede Rolle ist ein Ziffernstreifen
+  function buildCounter(el, ints, decs, unit) {
+    const n = ints + decs;
+    let h = "";
+    for (let i = 0; i < n; i++) {
+      if (i === ints && decs) h += "<b>,</b>";
+      h += '<span class="roll' + (i >= ints ? " dec" : "") + '"><em>' + "01234567890".split("").join("<br>") + "</em></span>";
+    }
+    el.innerHTML = h + "<i>" + unit + "</i>";
+    return { spans: [...el.querySelectorAll("span")], n };
+  }
+  // value in Einheiten der letzten Stelle. Die rechte Rolle dreht stetig; jede weitere dreht
+  // nur mit, solange alle Rollen rechts von ihr von 9 auf 0 übergehen (Übertrag wie mechanisch).
+  function setCounter(c, value) {
+    for (let k = 0; k < c.n; k++) {
+      const p = Math.pow(10, k);
+      const carry = k === 0 ? value % 1 : Math.max(0, value % p - (p - 1));
+      const pos = Math.floor(value / p) % 10 + carry;
+      c.spans[c.n - 1 - k].firstChild.style.transform = "translateY(" + (-pos * DIGIT_H) + "px)";
+    }
+  }
+  const whCounter = buildCounter($("counter"), 6, 2, "Wh");
+  const costCounter = buildCounter($("costCounter"), 3, 5, "€");
+
+  function frame() {
+    if (z) {
+      const extraWh = meter.watt > 0 ? meter.watt * Math.min(Math.max((Date.now() - meter.at) / 1000, 0), MAX_EXTRA_S) / 3600 : 0;
+      meter.shownTotal = Math.max(meter.shownTotal, meter.totalWh + extraWh);
+      meter.shownMonth = Math.max(meter.shownMonth, meter.monthWh + extraWh);
+      setCounter(whCounter, meter.shownTotal * 100);                       // Hundertstel Wh
+      if (meter.price !== null) setCounter(costCounter, meter.shownMonth * meter.price);  // Wh * ct/kWh = 1/100000 €
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
 
   // --- Server ---
   async function call(body) {

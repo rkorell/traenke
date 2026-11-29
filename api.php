@@ -1,6 +1,7 @@
 <?php
 // api.php — JSON-Schnittstelle der Vogeltränken-App: Zustand lesen (GET), Betrieb und Einstellungen schreiben (POST)
 // Modified: [2026-11-28 15:40] - Erstfassung: Zustand, Verbrauchssummen, Betrieb an/aus/auto mit Ende, Einstellungen
+// Modified: [2026-11-29 08:40] - Monats- und Gesamtverbrauch in Wh, Strompreis aus config.json für den Kostenzähler
 //
 // Die App spricht nie mit der Steckdose. Sie schreibt Wünsche in die DB, der Watchdog
 // führt sie beim nächsten Lauf aus und meldet den Stand in traenke_status zurück.
@@ -20,9 +21,15 @@ function antwort(array $daten, int $code = 200): never
     exit;
 }
 
+function config(): array
+{
+    static $cfg = null;
+    return $cfg ??= json_decode((string)file_get_contents(CONFIG_FILE), true, 512, JSON_THROW_ON_ERROR);
+}
+
 function db(): PDO
 {
-    $cfg = json_decode((string)file_get_contents(CONFIG_FILE), true, 512, JSON_THROW_ON_ERROR)['db'];
+    $cfg = config()['db'];
     $pdo = new PDO("pgsql:host={$cfg['host']};dbname={$cfg['name']}", $cfg['user'], $cfg['password'], [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -104,6 +111,9 @@ function zustand(PDO $pdo): array
             'heizperiode_von' => $h['von'],
             'heizperiode_bis' => $h['bis'],
             'gesamt_kwh' => $v['gesamt'] / 1000,
+            'monat_wh' => (int)$v['monat'],
+            'gesamt_wh' => (int)$v['gesamt'],
+            'preis_ct_kwh' => num(config()['strompreis_ct_kwh'] ?? null),
         ],
         'jetzt' => (new DateTimeImmutable('now', new DateTimeZone(TZ)))->format(DATE_ATOM),
     ];

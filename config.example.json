@@ -13,5 +13,6 @@
   "notify_cmd": "<Pfad zu fleet-notify, leer = keine Meldungen>",
   "nodata_notify_min": 30,
   "plug_fail_notify_runs": 2,
+  "strompreis_ct_kwh": "<Strompreis in ct/kWh, fehlt = keine Kostenanzeige>",
   "log_file": "<Pfad der Logdatei>"
 }

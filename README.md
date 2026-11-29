@@ -47,7 +47,14 @@ Zeile nach `traenke_verbrauch_tag`. Daraus rechnet die App:
 - Heute, Woche (ab Montag), Monat
 - Heizperiode: Heizjahr vom 1.7. bis 30.6., angezeigt vom ersten bis zum letzten Tag
   mit Verbrauch
-- Stromzähler: Summe über alles
+- Stromzähler: Summe über alles in Wh mit zwei Nachkommastellen
+- Kosten: Verbrauch des laufenden Monats mal `strompreis_ct_kwh` aus der Konfiguration,
+  in Euro mit fünf Nachkommastellen; fehlt der Preis, entfällt die Anzeige
+
+Bei beiden Zählern dreht die letzte Rolle stetig wie bei einem mechanischen Zählwerk.
+
+Zwischen zwei Läufen des Watchdogs zählen beide Zähler im Browser mit der zuletzt
+gemessenen Leistung weiter (höchstens 6 Minuten) und laufen nie rückwärts.
 
 ## Installation
 
